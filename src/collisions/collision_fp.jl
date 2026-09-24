@@ -291,7 +291,7 @@ Model single-species elastic collisions using a cubic Fokker-Planck approximatio
 * M.H. Gorji, M. Torrilhon, P. Jenny, Fokker-Planck model for computational studies of monatomic rarefied gas flows.
     [J. Fluid Mech., 2011](https://doi.org/10.1017/jfm.2011.188).
 """
-function fp_cubic_single!(rng, collision_data_fp, interaction, particles::ParticleVector{D}, pia, cell, species, species_data, Δt, V) where D
+function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVector{D}, pia, cell, species, species_data, Δt, V) where D
     @inbounds indexer = pia.indexer[cell, species]
 
     local_w::Float64 = 0
