@@ -264,4 +264,213 @@ for equal-weight particles this reduces to the plain (unweighted) normalization.
     end
 end
 
+
+
+function check_nan_inf(A)
+    return any(x -> isnan(x) || isinf(x), A)
+end
+
+"""
+    fp_cubic_single!(rng, collision_data_fp, interaction, particles::ParticleVector{D}, pia, cell, species, species_data, Δt, V) where D
+
+Model single-species elastic collisions using a cubic Fokker-Planck approximation.
+
+# Positional arguments
+* `rng`: the random number generator
+* `collision_data_fp`: `CollisionDataFP` instance used for storing collisional quantities
+* `interaction`: 2-dimensional array of `Interaction` instances for all possible species pairs
+* `particles`: `ParticleVector` of the particles being collided
+* `pia`: the `ParticleIndexerArray`
+* `cell`: the index of the cell in which collisions are performed
+* `species`: the index of the species for which collisions are performed
+* `species_data`: the vector of `SpeciesData`
+* `Δt`: timestep
+* `V`: cell volume
+
+# References
+* M.H. Gorji, M. Torrilhon, P. Jenny, Fokker-Planck model for computational studies of monatomic rarefied gas flows.
+    [J. Fluid Mech., 2011](https://doi.org/10.1017/jfm.2011.188).
+"""
+function fp_cubic_single!(rng, collision_data_fp, interaction, particles::ParticleVector{D}, pia, cell, species, species_data, Δt, V) where D
+    @inbounds indexer = pia.indexer[cell, species]
+
+    local_w::Float64 = 0
+    u_ave::Array{Float64} = zeros(3)
+
+    # Moments
+    u_0_ij::Array{Float64} = zeros(3, 3)
+    u_2::Float64 = 0
+    u_2_i::Array{Float64} = zeros(3)
+    u_2_ij::Array{Float64} = zeros(3, 3)
+    u_2_ijk::Array{Float64} = zeros(3, 3, 3)
+    u_4::Float64 = 0
+    u_4_i::Array{Float64} = zeros(3)
+
+    lambda::Float64 = 0
+    Pr::Float64 = 2.0/3.0
+
+    for part_id in indexer.start1:indexer.end1
+        u_ave += particles[part_id].v * particles[part_id].w
+        local_w += particles[part_id].w
+    end
+    u_ave /= local_w
+
+    for part_id in indexer.start1:indexer.end1
+        w = particles[part_id].w
+        c = particles[part_id].v - u_ave
+        c2 = dot(c, c)
+
+        u_2 += c2 * w
+        u_4 += c2 * c2 * w
+        for i in 1:3
+            u_2_i[i] += c2 * c[i] * w
+            u_4_i[i] += c2 * c2 * w
+            for j in 1:3
+                u_0_ij[i, j] += c[i] * c[j] * w
+                u_2_ij[i, j] += c2 * c[i] * c[j] * w
+                for k in 1:3
+                    u_2_ijk[i, j, k] += c2 * c[i] * c[j] * c[k] * w
+                end
+            end
+        end
+    end
+    u_0_ij /= local_w
+    u_2 /= local_w
+    u_2_i /= local_w
+    u_2_ij /= local_w
+    u_2_ijk /= local_w
+    u_4 /= local_w
+    u_4_i /= local_w
+
+
+    es_old = 0.5 * u_2
+    τ = compute_relaxation_time(interaction, species_data, species, V, es_old, local_w)
+
+    alpha = τ * u_2^4
+    rho = local_w * species_data[species].mass / V
+    p_ij = u_0_ij * rho
+    p_deviatoric_ij = 0.5 * (p_ij + p_ij') - (tr(p_ij) / 3.0)*I
+    lambda = - 1 / (alpha * rho^3) * abs(det(p_deviatoric_ij))
+
+
+
+    A::Matrix{Float64} = zeros(9, 9)
+    b::Vector{Float64} = zeros(9)
+    begin # Construct Matrix
+        W_mat = [2*u_2_i[1] 0 0;
+        u_2_i[2] u_2_i[1] 0;
+        u_2_i[3] 0 u_2_i[1];
+        0 2*u_2_i[2] 0;
+        0 u_2_i[3] u_2_i[2];
+        0 0 2*u_2_i[3]]
+        
+        V_mat = [2*u_2_ij[1, 1] u_2_ij[1, 2] u_2_ij[1, 3] 0 0 0;
+        u_2_ij[1, 2] u_2_ij[2, 2]+u_2_ij[1, 1] u_2_ij[2, 3] u_2_ij[1, 2] u_2_ij[1, 3] 0;
+        u_2_ij[1, 3] u_2_ij[2, 3] u_2_ij[3, 3]+u_2_ij[1, 1] 0 u_2_ij[1, 2] u_2_ij[1, 3];
+        0 u_2_ij[1, 2] 0 2*u_2_ij[2, 2] 2*u_2_ij[2, 3] 0;
+        0 u_2_ij[1, 3] u_2_ij[1, 2] u_2_ij[2, 3] u_2_ij[3, 3]+u_2_ij[2, 2] u_2_ij[2, 3];
+        0 0 2*u_2_ij[1, 3] 0 2*u_2_ij[2, 3] 2*u_2_ij[3, 3]]
+        
+        X_mat = [u_2_ijk[1, 1, 1]-u_0_ij[1, 1]*u_2_i[1] 2*(u_2_ijk[1, 1, 2]-u_0_ij[1, 1]*u_2_i[2]) u_2_ijk[1, 1, 3]-u_0_ij[1, 3]*u_2_i[1];
+        2*(u_2_ijk[1, 1, 2]-u_0_ij[1, 1]*u_2_i[2]) 2*(u_2_ijk[1, 2, 2]-u_0_ij[1, 2]*u_2_i[2]) 2*(u_2_ijk[1, 2, 3]-u_0_ij[2, 3]*u_2_i[1]);
+        2*(u_2_ijk[1, 1, 3]-u_0_ij[1, 1]*u_2_i[3]) 2*(u_2_ijk[1, 2, 3]-u_0_ij[1, 2]*u_2_i[3]) 2*(u_2_ijk[1, 3, 3]-u_0_ij[1, 3]*u_2_i[2]);
+        u_2_ijk[1, 2, 2]-u_0_ij[1, 2]*u_2_i[2] u_2_ijk[2, 2, 2]-u_0_ij[2, 2]*u_2_i[2] u_2_ijk[2, 3, 3]-u_0_ij[2, 3]*u_2_i[2];
+        2*(u_2_ijk[1, 2, 3]-u_0_ij[1, 2]*u_2_i[3]) 2*(u_2_ijk[2, 2, 3]-u_0_ij[2, 2]*u_2_i[3]) 2*(u_2_ijk[2, 3, 3]-u_0_ij[2, 2]*u_2_i[3]);
+        u_2_ijk[1, 3, 3]-u_0_ij[1, 3]*u_2_i[3] u_2_ijk[2, 3, 3]-u_0_ij[2, 3]*u_2_i[3] u_2_ijk[3, 3, 3]-u_0_ij[3, 3]*u_2_i[3]]
+        + [u_4_i[1]-u_2_i[1]*u_2 0 0;
+        u_4_i[2]-u_2_i[2]*u_2 u_4_i[1]-u_2_i[1]*u_2 0;
+        u_4_i[3]-u_2_i[3]*u_2 0 u_4_i[1]-u_2_i[1]*u_2;
+        0 u_4_i[2]-u_2_i[2]*u_2 0;
+        0 u_4_i[3]-u_2_i[3]*u_2 u_4_i[2]-u_2_i[2]*u_2;
+        0 0 u_4_i[3]-u_2_i[3]*u_2]
+        
+        Y_mat = - 2 * u_2 * u_0_ij + 2 * u_2_ij + u_4 * I
+        
+        A = vcat(hcat(V_mat, W_mat), hcat(X_mat', Y_mat))
+
+        Z_mat = -2 * lambda * [u_2_ij[1, 1], u_2_ij[1, 2], u_2_ij[1, 3], u_2_ij[2, 2], u_2_ij[2, 3], u_2_ij[3, 3]]
+        
+        R_mat = (-2*Pr + 3) * [u_2_i[1], u_2_i[2], u_2_i[3]]
+        + lambda * [-3*u_4_i[1] + u_2*u_2_i[1] + 2*(u_0_ij[1, 1]*u_2_i[1] + u_0_ij[1, 2]*u_2_i[2] + u_0_ij[1, 3]*u_2_i[3]),
+                    -3*u_4_i[2] + u_2*u_2_i[2] + 2*(u_0_ij[1, 2]*u_2_i[1] + u_0_ij[2, 2]*u_2_i[2] + u_0_ij[2, 3]*u_2_i[3]),
+                    -3*u_4_i[3] + u_2*u_2_i[3] + 2*(u_0_ij[1, 3]*u_2_i[1] + u_0_ij[2, 3]*u_2_i[2] + u_0_ij[3, 3]*u_2_i[3])]
+
+        b = vcat(Z_mat, R_mat)
+
+    end
+    x = A\b
+
+    fp_c::Array{Float64} = zeros(3, 3)
+    fp_gamma::Array{Float64} = zeros(3)
+    fp_c[1, 1] = x[1]
+    fp_c[1, 2] = fp_c[2, 1] = x[2]
+    fp_c[1, 3] = fp_c[3, 1] = x[3]
+    fp_c[2, 2] = x[4]
+    fp_c[2, 3] = fp_c[3, 2] = x[5]
+    fp_c[3, 3] = x[6]
+    fp_gamma[1] = x[7]
+    fp_gamma[2] = x[8]
+    fp_gamma[3] = x[9]
+
+    N_i::Array{Float64} = zeros(3)
+    N_2::Float64 = 0.0
+    for part_id in indexer.start1:indexer.end1
+        w = particles[part_id].w
+        c = particles[part_id].v - u_ave
+        c2 = dot(c, c)
+
+        N_i = fp_c[:, 1] * c[1] + fp_c[:, 2] * c[2] + fp_c[:, 3] * c[3] + fp_gamma[:] * (c2 - u_2)
+                + lambda * (c[:] * c2 - u_2_i[:])
+        N_i *= τ
+
+        N_2 += dot(N_i, N_i) * w
+    end
+    N_2 /= local_w
+
+    Ã = 2.0 / 3.0 * es_old * (1 - exp(-2 * Δt / τ)) - (Δt / τ)^2 * N_2 / 3.0
+    BC_intermediate = (2.0 / 3.0 * es_old + N_2 * (Δt/τ)^2 / (3 * (exp(-2*Δt/τ) - 1)))
+    B = τ^2 * BC_intermediate *(2*Δt/τ - (1 - exp(-Δt/τ))*(3 - exp(-Δt/τ)))
+    C = τ * BC_intermediate * (1 - exp(-Δt/τ))^2
+
+
+
+    u_2_new::Float64 = 0
+    c_new::Array{Float64} = zeros(indexer.end1 - indexer.start1 + 1, 3)
+
+    if length(collision_data_fp.xvel_rand) < indexer.n_local
+        resize!(collision_data_fp.xvel_rand, indexer.n_local+DELTA_PARTICLES)
+        resize!(collision_data_fp.yvel_rand, indexer.n_local+DELTA_PARTICLES)
+        resize!(collision_data_fp.zvel_rand, indexer.n_local+DELTA_PARTICLES)
+    end
+    sample_normal_rands!(rng, collision_data_fp, indexer.n_local)
+    collision_data_fp.vel_ave = u_ave
+    scale_norm_rands!(collision_data_fp, particles, indexer, local_w)
+
+
+    for part_id in indexer.start1:indexer.end1
+        i = part_id - indexer.start1 + 1
+
+        c = particles[part_id].v - u_ave
+        
+        xi_u = [collision_data_fp.xvel_rand[i], collision_data_fp.yvel_rand[i], collision_data_fp.zvel_rand[i]]
+
+        # linear
+        # c_new[i, :] = c * exp(-Δt / τ) + sqrt(2*es_old * (1-exp(-2*Δt/τ))/3.0) * xi_u
+
+        # cubic
+        c_new[i, :] = c * exp(-Δt / τ) + sqrt(Ã) * xi_u + Δt / τ * N_i
+        
+        u_2_new += dot(c_new[i, :], c_new[i, :]) * particles[part_id].w
+    end
+    u_2_new /= local_w
+    es_new = 0.5 * u_2_new
+
+    c_scaling_factor = sqrt(es_old / es_new)
+
+    for part_id in indexer.start1:indexer.end1
+        i = part_id - indexer.start1 + 1
+        particles[part_id].v = u_ave + c_new[i, :] * c_scaling_factor
+    end
+end
+
 end
