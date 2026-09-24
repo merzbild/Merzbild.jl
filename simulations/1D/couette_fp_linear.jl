@@ -4,7 +4,7 @@ using Merzbild
 using Random
 using TimerOutputs
 
-function run(seed, T_wall, v_wall, L, ndens, nx, ppc, Δt, output_freq, n_timesteps, avg_start)
+function run(seed, T_wall, v_wall, L, ndens, nx, ppc, Δt, output_freq, n_timesteps, avg_start, out_folder, sim_name)
     reset_timer!()
 
     Random.seed!(seed)
@@ -18,8 +18,8 @@ function run(seed, T_wall, v_wall, L, ndens, nx, ppc, Δt, output_freq, n_timest
 
     # create our grid and BCs
     grid = Grid1DUniform(L, nx)
-    bc_list = (FullyDiffuseBC1D(1, species_data, T_wall, [0.0, -v_wall, 0.0]),
-               FullyDiffuseBC1D(1, species_data, 2*T_wall, [0.0, v_wall, 0.0]))
+    bc_list = (FullyDiffuseBC1D(1, species_data, T_wall[1], [0.0, v_wall[1], 0.0]),
+               FullyDiffuseBC1D(1, species_data, T_wall[2], [0.0, v_wall[2], 0.0]))
 
     # init particle vector, particle indexer, grid particle sorter
     n_particles = ppc * nx
@@ -31,7 +31,7 @@ function run(seed, T_wall, v_wall, L, ndens, nx, ppc, Δt, output_freq, n_timest
     # Fnum * ppc = Np in cell = ndens * V_cell
     Fnum = grid.cells[1].V * ndens / ppc
     @timeit "sampling" sample_particles_equal_weight!(rng, grid, particles[1], pia, 1,
-                                                      species_data, ndens, T_wall, Fnum)
+                                                      species_data, ndens, 0.5*(T_wall[1] + T_wall[2]), Fnum)
 
     # create collision structs
     collision_data_fp = CollisionDataFP(ppc * 2)
@@ -43,16 +43,16 @@ function run(seed, T_wall, v_wall, L, ndens, nx, ppc, Δt, output_freq, n_timest
     phys_props_avg = PhysProps(pia)
 
     # create struct for netCDF output
-    ds = NCDataHolder("scratch/data/couette_fp_linear_$(L)_$(nx)_$(v_wall)_$(T_wall)_$(ppc)_$(seed).nc", species_data, phys_props)
+    ds = NCDataHolder(out_folder * sim_name * ".nc", species_data, phys_props)
 
     # create struct for second netCDF, this one is for time-averaged 
-    ds_avg = NCDataHolder("scratch/data/couette_fp_linear_avg_$(L)_$(nx)_$(v_wall)_$(T_wall)_$(ppc)_$(seed)_after$(avg_start).nc",
+    ds_avg = NCDataHolder(out_folder * sim_name * "_avg.nc",
                           species_data, phys_props)
 
     # compute and write data at t=0
     compute_props!(particles, pia, species_data, phys_props)
     write_netcdf(ds, phys_props, 0)
-    write_grid("scratch/data/couette_fp_linear_$(L)_$(nx)_grid.nc", grid)
+    write_grid(out_folder * sim_name * "_grid.nc", grid)
 
     n_avg = n_timesteps - avg_start + 1
     
@@ -103,6 +103,21 @@ function run(seed, T_wall, v_wall, L, ndens, nx, ppc, Δt, output_freq, n_timest
     print_timer()
 end
 
-const n_t = 50000
+const T_wall = [300.0, 600.0]
+const v_wall = [-500.0, 500.0]
+const L = 5e-4
+const ndens = 5e22
+const nx = 50
+const ppc = 1000
+const Δt = 2.59e-9
+const output_freq = 1000
+const n_timesteps = 50000
+const avg_start = 14000
 
-run(2345, 300.0, 500.0, 5e-4, 5e22, 50, 1000, 2.59e-9, 1000, n_t, 14000)
+
+const seed = 84729
+const out_folder = "scratch/data/"
+const sim_name = "couette_fp_linear_$(seed)"
+
+
+run(seed, T_wall, v_wall, L, ndens, nx, ppc, Δt, output_freq, n_timesteps, avg_start, out_folder, sim_name)
