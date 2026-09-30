@@ -272,47 +272,6 @@ function check_nan_inf(A)
 end
 
 
-mutable struct FPCubicDebug
-    n::Int
-    tau::Float64
-    lambda::Float64
-    norm_c::Float64
-    norm_gamma::Float64
-    N2::Float64
-    Atilde::Float64
-    u2::Float64
-    u4_div_u2_2::Float64
-    det_pi::Float64
-    cond_A::Float64
-    residual::Float64
-    nlinear::Float64
-    ngamma::Float64
-    ncubic::Float64
-
-    sqr_tau::Float64
-    sqr_lambda::Float64
-    sqr_norm_c::Float64
-    sqr_norm_gamma::Float64
-    sqr_N2::Float64
-    sqr_Atilde::Float64
-    sqr_u2::Float64
-    sqr_u4_div_u2_2::Float64
-    sqr_det_pi::Float64
-    sqr_cond_A::Float64
-    sqr_residual::Float64
-    sqr_nlinear::Float64
-    sqr_ngamma::Float64
-    sqr_ncubic::Float64
-end
-
-FPCubicDebug() = FPCubicDebug(
-    0,
-    zeros(14)...,
-    zeros(14)...
-)
-
-const debug = FPCubicDebug()
-
 """
     fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVector{D}, pia, cell, species, species_data, Δt, V) where D
 
@@ -356,8 +315,6 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     lambda::Float64 = 0
     Pr::Float64 = 2.0/3.0
 
-    pairs = ((1,1),(1,2),(1,3),(2,2),(2,3),(3,3)) # upper right indecies of 3x3 matrix
-
     for part_id in indexer.start1:indexer.end1
         u_ave += particles[part_id].v * particles[part_id].w
         local_w += particles[part_id].w
@@ -366,10 +323,11 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
 
     for part_id in indexer.start1:indexer.end1
         w = particles[part_id].w
-        c::SVector{3, Float64} = SVector{3, Float64}(particles[part_id].v - u_ave)
+        # From here on particles[part_id].v is thermal velocity
+        c::SVector{3, Float64} = particles[part_id].v = particles[part_id].v - u_ave
         c2 = dot(c, c)
         cc = c * c'
-
+        
         u_2 += c2 * w
         u_4 += c2 * c2 * w
         u_2_i += c2 * c * w
@@ -386,7 +344,7 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     u_2_ij /= local_w
     u_4 /= local_w
     u_4_i /= local_w
-
+    
 
     es_old = 0.5 * u_2
     τ = compute_relaxation_time(interaction, species_data, species, V, es_old, local_w)
@@ -397,41 +355,45 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     p_deviatoric_ij = 0.5 * (p_ij + p_ij') - (tr(p_ij) / 3.0)*I
     lambda = - 1 / (alpha * rho^3) * abs(det(p_deviatoric_ij))
 
-
-
-    A::SMatrix{9, 9, Float64} = zeros(SMatrix{9, 9, Float64})
-    b::SVector{9, Float64} = zeros(SVector{9, Float64})
+    x::SVector{9, Float64} = zeros(SVector{9, Float64})
     begin # Construct Matrix
-        E = [(M = zeros(3,3); M[a,b] = 1.0; M[b,a] = 1.0; M) for (a,b) in pairs]
+        Am::MMatrix{9,9,Float64} = zeros(MMatrix{9,9,Float64})
+        bm::MVector{9,Float64} = zeros(MVector{9,Float64})
 
-        V = zeros(6, 6)
-        W = zeros(6, 3)
-        Z = zeros(6)
+        pairs = ((1,1), (1,2), (1,3), (2,2), (2,3), (3,3))
+        E = [(M = zeros(3,3); M[a,b] = 1.0; M[b,a] = 1.0; SMatrix{3, 3, Float64}(M)) for (a,b) in pairs]
+
         for (r,(i,j)) in enumerate(pairs)
             for k in 1:6
-                EU = E[k] * u_0_ij
-                V[r,k] = EU[i,j] + EU[j,i] # c_il<u_l u_j> + c_jl<u_l u_i>
+                EU::SMatrix{3, 3, Float64} = E[k] * u_0_ij
+                Am[r,k] = EU[i,j] + EU[j,i] # c_il<u_l u_j> + c_jl<u_l u_i>
             end
             for m in 1:3
-                W[r,m] = (i==m)*u_2_i[j] + (j==m)*u_2_i[i]
+                Am[r,6+m] = (i==m)*u_2_i[j] + (j==m)*u_2_i[i]
             end
-            Z[r] = -2*lambda*u_2_ij[i,j]
+            bm[r] = -2*lambda*u_2_ij[i,j]
         end
 
-
-        X = zeros(3,6)
         for i in 1:3, (k, (a,b)) in enumerate(pairs)
             s = a == b ? 2.0 : 4.0
-            X[i,k] = s * u_0_ijk[k, i] + dot(E[k][i,:], u_2_i)
+            Am[6+i,k] = s * u_0_ijk[k, i] + dot(E[k][i,:], u_2_i)
         end
 
         Y = (u_4 - u_2^2)*I + 2*(u_2_ij - u_2*u_0_ij)
         R = (3 - 2Pr)/τ * u_2_i + lambda*(-3*u_4_i + u_2*u_2_i + 2*(u_0_ij*u_2_i))
 
-        A = [V W; X Y]
-        b = [Z; R]
+        @inbounds for i in 1:3
+            for j in 1:3
+                Am[6+i, 6+j] = Y[i,j]
+            end
+            bm[6+i] = R[i]
+        end
+
+        A::SMatrix{9, 9, Float64} = SMatrix{9, 9, Float64}(Am)
+        b::SVector{9, Float64} = SVector{9, Float64}(bm)
+
+        x = A\b
     end
-    x = A\b
 
     fp_c::SMatrix{3, 3,Float64} = SMatrix{3, 3, Float64}([x[1] x[2] x[3]; x[2] x[4] x[5]; x[3] x[5] x[6]])
     fp_gamma::SVector{3, Float64} = SVector{3, Float64}(x[7], x[8], x[9])
@@ -439,7 +401,7 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     N_2::Float64 = 0.0
     for part_id in indexer.start1:indexer.end1
         w = particles[part_id].w
-        c::SVector{3, Float64} = SVector{3, Float64}(particles[part_id].v - u_ave)
+        c::SVector{3, Float64} = particles[part_id].v
         c2 = dot(c, c)
 
         N_i::SVector{3, Float64} = SVector{3, Float64}(τ*( fp_c[:, 1] * c[1]
@@ -451,14 +413,10 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     N_2 /= local_w
 
     Ã = 2.0 / 3.0 * es_old * (1 - exp(-2 * Δt / τ)) - (Δt / τ)^2 * N_2 / 3.0
-    BC_intermediate = (2.0 / 3.0 * es_old + N_2 * (Δt/τ)^2 / (3 * (exp(-2*Δt/τ) - 1)))
-    B = τ^2 * BC_intermediate *(2*Δt/τ - (1 - exp(-Δt/τ))*(3 - exp(-Δt/τ)))
-    C = τ * BC_intermediate * (1 - exp(-Δt/τ))^2
+    # BC_intermediate = (2.0 / 3.0 * es_old + N_2 * (Δt/τ)^2 / (3 * (exp(-2*Δt/τ) - 1)))
+    # B = τ^2 * BC_intermediate *(2*Δt/τ - (1 - exp(-Δt/τ))*(3 - exp(-Δt/τ)))
+    # C = τ * BC_intermediate * (1 - exp(-Δt/τ))^2
 
-
-
-    u_2_new::Float64 = 0
-    c_new::Array{Float64} = zeros(indexer.end1 - indexer.start1 + 1, 3)
 
     if length(collision_data_fp.xvel_rand) < indexer.n_local
         resize!(collision_data_fp.xvel_rand, indexer.n_local+DELTA_PARTICLES)
@@ -469,135 +427,30 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     collision_data_fp.vel_ave = u_ave
     scale_norm_rands!(collision_data_fp, particles, indexer, local_w)
 
-
     for part_id in indexer.start1:indexer.end1
         i = part_id - indexer.start1 + 1
-        c::SVector{3, Float64} = SVector{3, Float64}(particles[part_id].v - u_ave)
+        c::SVector{3, Float64} = particles[part_id].v
         c2 = dot(c, c)
         
         xi_u::SVector{3, Float64} = SVector{3, Float64}([collision_data_fp.xvel_rand[i], collision_data_fp.yvel_rand[i], collision_data_fp.zvel_rand[i]])
-
-        N_i::SVector{3, Float64} = SVector{3, Float64}(τ*( fp_c[:, 1] * c[1]
-                + fp_c[:, 2] * c[2] + fp_c[:, 3] * c[3] + fp_gamma[:] * (c2 - u_2)
-                + lambda * (c[:] * c2 - u_2_i[:])))
-
-        # linear
-        # c_new[i, :] = c * exp(-Δt / τ) + sqrt(2*es_old * (1-exp(-2*Δt/τ))/3.0) * xi_u
-
-        # cubic
-        c_new[i, :] = c * exp(-Δt / τ) + sqrt(Ã) * xi_u + Δt / τ * N_i
         
-        u_2_new += dot(c_new[i, :], c_new[i, :]) * particles[part_id].w
+        N_i::SVector{3, Float64} = SVector{3, Float64}(τ*( fp_c[:, 1] * c[1]
+        + fp_c[:, 2] * c[2] + fp_c[:, 3] * c[3] + fp_gamma[:] * (c2 - u_2)
+        + lambda * (c[:] * c2 - u_2_i[:])))
+        
+        # linear
+        # From here on particles[part_id].v is new thermal velocity
+        # particles[part_id].v = c * exp(-Δt / τ) + sqrt(2*es_old * (1-exp(-2*Δt/τ))/3.0) * xi_u
+        
+        # cubic
+        # From here on particles[part_id].v is new thermal velocity
+        particles[part_id].v = c * exp(-Δt / τ) + sqrt(Ã) * xi_u + Δt / τ * N_i
     end
-    u_2_new /= local_w
-    es_new = 0.5 * u_2_new
 
-    c_scaling_factor = sqrt(es_old / es_new)
 
     for part_id in indexer.start1:indexer.end1
-        i = part_id - indexer.start1 + 1
-        particles[part_id].v = u_ave + c_new[i, :] # * c_scaling_factor
-    end
-
-    if cell == 50 && false
-        debug.tau += τ
-        debug.lambda += lambda
-        debug.norm_c += norm(fp_c)
-        debug.norm_gamma += norm(fp_gamma)
-        debug.N2 += N_2
-        debug.Atilde += Ã
-        debug.u2 += u_2
-        debug.u4_div_u2_2 += u_4 / u_2^2
-        debug.det_pi += det(p_deviatoric_ij)
-        debug.cond_A += cond(A)
-        debug.residual += norm(A*x - b) / norm(b)
-
-        debug.sqr_tau += ( τ ) ^2
-        debug.sqr_lambda += ( lambda ) ^2
-        debug.sqr_norm_c += ( norm(fp_c) ) ^2
-        debug.sqr_norm_gamma += ( norm(fp_gamma) ) ^2
-        debug.sqr_N2 += ( N_2 ) ^2
-        debug.sqr_Atilde += ( Ã ) ^2
-        debug.sqr_u2 += ( u_2 ) ^2
-        debug.sqr_u4_div_u2_2 += ( u_4 / u_2^2 ) ^2
-        debug.sqr_det_pi += ( det(p_deviatoric_ij) ) ^2
-        debug.sqr_cond_A += ( cond(A) ) ^2
-        debug.sqr_residual += ( norm(A*x - b) / norm(b) ) ^2
-        
-        debug.n += 1
-
-        println("tau       = ", debug.tau / debug.n, ", ", debug.sqr_tau / debug.n - debug.tau^2 / debug.n^2)
-        println("lambda    = ", debug.lambda / debug.n, ", ", debug.sqr_lambda / debug.n - debug.lambda^2 / debug.n^2)
-        println("norm(c)   = ", debug.norm_c / debug.n, ", ", debug.sqr_norm_c / debug.n - debug.norm_c^2 / debug.n^2)
-        println("norm(gam) = ", debug.norm_gamma / debug.n, ", ", debug.sqr_norm_gamma / debug.n - debug.norm_gamma^2 / debug.n^2)
-        println("N2        = ", debug.N2 / debug.n, ", ", debug.sqr_N2 / debug.n - debug.N2^2 / debug.n^2)
-        println("Atilde    = ", debug.Atilde / debug.n, ", ", debug.sqr_Atilde / debug.n - debug.Atilde^2 / debug.n^2)
-        println("u2        = ", debug.u2 / debug.n, ", ", debug.sqr_u2 / debug.n - debug.u2^2 / debug.n^2)
-        println("u4/u2^2   = ", debug.u4_div_u2_2 / debug.n, ", ", debug.sqr_u4_div_u2_2 / debug.n - debug.u4_div_u2_2^2 / debug.n^2)
-        println("det(pi)   = ", debug.det_pi / debug.n, ", ", debug.sqr_det_pi / debug.n - debug.det_pi^2 / debug.n^2)
-        println("cond(A)   = ", debug.cond_A / debug.n, ", ", debug.sqr_cond_A / debug.n - debug.cond_A^2 / debug.n^2)
-        println("residual  = ", debug.residual / debug.n, ", ", debug.sqr_residual / debug.n - debug.residual^2 / debug.n^2)
-
-        linear_N2 = 0.0
-        gamma_N2  = 0.0
-        cubic_N2  = 0.0
-        cross_N2  = 0.0
-
-        for part_id in indexer.start1:indexer.end1
-            w = particles[part_id].w
-
-            c = particles[part_id].v - u_ave
-            c2 = dot(c,c)
-
-            N_linear = fp_c * c
-            N_gamma  = fp_gamma * (c2 - u_2)
-            N_cubic  = lambda * (c*c2 - u_2_i)
-
-            linear_N2 += w * dot(N_linear, N_linear)
-            gamma_N2  += w * dot(N_gamma, N_gamma)
-            cubic_N2  += w * dot(N_cubic, N_cubic)
-        end
-
-        linear_N2 /= local_w
-        gamma_N2  /= local_w
-        cubic_N2  /= local_w
-
-        debug.nlinear += linear_N2 * τ^2
-        debug.ngamma += gamma_N2 * τ^2
-        debug.ncubic += cubic_N2 * τ^2
-
-        debug.sqr_nlinear += linear_N2 ^2 * τ^4
-        debug.sqr_ngamma += gamma_N2 ^2 * τ^4
-        debug.sqr_ncubic += cubic_N2 ^2 * τ^4
-
-        println("Nlinear² = ", debug.nlinear / debug.n, ", ", debug.sqr_nlinear / debug.n - debug.nlinear^2 / debug.n^2)
-        println("Ngamma²  = ", debug.ngamma / debug.n, ", ", debug.sqr_ngamma / debug.n - debug.ngamma^2 / debug.n^2)
-        println("Ncubic²  = ", debug.ncubic / debug.n, ", ", debug.sqr_ncubic / debug.n - debug.ncubic^2 / debug.n^2)
-
-        Ac  = zeros(6)
-        Acc = zeros(3)
-        for part_id in indexer.start1:indexer.end1
-            c  = particles[part_id].v - u_ave
-            w  = particles[part_id].w
-            c2 = dot(c, c)
-
-            Ad  = fp_c * c + fp_gamma * (c2 - u_2) + lambda * (c * c2 - u_2_i)  # renamed, no clash with matrix A
-            Adc = dot(Ad, c)                                                     # A_j c_j
-
-            for (k, (i, j)) in enumerate(pairs)
-                Ac[k] += (Ad[i]*c[j] + Ad[j]*c[i]) * w
-            end
-            for i in 1:3
-                Acc[i] += (Ad[i]*c2 + 2*Adc*c[i]) * w
-            end
-        end
-        Ac  /= local_w
-        Acc /= local_w
-        Acc -= (3 - 2*Pr)/τ * u_2_i
-
-        println("rel Ac  = ", norm(Ac)  / (norm(u_0_ij)/τ))
-        println("rel Acc = ", norm(Acc) / (norm(u_2_i)/τ))
-
+        # From here on particles[part_id].v is new velocity
+        particles[part_id].v = u_ave + particles[part_id].v
     end
 end
 
