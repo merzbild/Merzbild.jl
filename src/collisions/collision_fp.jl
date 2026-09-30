@@ -345,17 +345,18 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     u_ave::SVector{3, Float64} = zeros(SVector{3, Float64})
 
     # Moments
-    u_0_ij::Array{Float64} = zeros(3, 3)
-    u_0_ijk::Array{Float64} = zeros(3, 3, 3)
+    u_0_ij::SMatrix{3, 3, Float64} = zeros(SMatrix{3, 3, Float64})
+    u_0_ijk::SMatrix{6, 3, Float64} = zeros(SMatrix{6, 3, Float64})
     u_2::Float64 = 0
-    u_2_i::Array{Float64} = zeros(3)
-    u_2_ij::Array{Float64} = zeros(3, 3)
-    u_2_ijk::Array{Float64} = zeros(3, 3, 3)
+    u_2_i::SVector{3, Float64} = zeros(SVector{3, Float64})
+    u_2_ij::SMatrix{3, 3, Float64} = zeros(SMatrix{3, 3, Float64})
     u_4::Float64 = 0
-    u_4_i::Array{Float64} = zeros(3)
+    u_4_i::SVector{3, Float64} = zeros(SVector{3, Float64})
 
     lambda::Float64 = 0
     Pr::Float64 = 2.0/3.0
+
+    pairs = ((1,1),(1,2),(1,3),(2,2),(2,3),(3,3)) # upper right indecies of 3x3 matrix
 
     for part_id in indexer.start1:indexer.end1
         u_ave += particles[part_id].v * particles[part_id].w
@@ -365,30 +366,24 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
 
     for part_id in indexer.start1:indexer.end1
         w = particles[part_id].w
-        c = particles[part_id].v - u_ave
+        c::SVector{3, Float64} = SVector{3, Float64}(particles[part_id].v - u_ave)
         c2 = dot(c, c)
+        cc = c * c'
 
         u_2 += c2 * w
         u_4 += c2 * c2 * w
-        for i in 1:3
-            u_2_i[i] += c2 * c[i] * w
-            u_4_i[i] += c2 * c2 * c[i] * w
-            for j in 1:3
-                u_0_ij[i, j] += c[i] * c[j] * w
-                u_2_ij[i, j] += c2 * c[i] * c[j] * w
-                for k in 1:3
-                    u_0_ijk[i, j, k] += c[i] * c[j] * c[k] * w
-                    u_2_ijk[i, j, k] += c2 * c[i] * c[j] * c[k] * w
-                end
-            end
-        end
+        u_2_i += c2 * c * w
+        u_4_i += c2 * c2 * c * w
+        u_0_ij += cc * w
+        u_2_ij += c2 * cc * w
+        s = SVector(cc[1,1], cc[1,2], cc[1,3], cc[2,2], cc[2,3], cc[3,3])
+        u_0_ijk += s * c' * w
     end
     u_0_ij /= local_w
     u_0_ijk /= local_w
     u_2 /= local_w
     u_2_i /= local_w
     u_2_ij /= local_w
-    u_2_ijk /= local_w
     u_4 /= local_w
     u_4_i /= local_w
 
@@ -404,13 +399,14 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
 
 
 
-    A::Matrix{Float64} = zeros(9, 9)
-    b::Vector{Float64} = zeros(9)
+    A::SMatrix{9, 9, Float64} = zeros(SMatrix{9, 9, Float64})
+    b::SVector{9, Float64} = zeros(SVector{9, Float64})
     begin # Construct Matrix
-        pairs = ((1,1),(1,2),(1,3),(2,2),(2,3),(3,3))
         E = [(M = zeros(3,3); M[a,b] = 1.0; M[b,a] = 1.0; M) for (a,b) in pairs]
 
-        V = zeros(6,6); W = zeros(6,3); Z = zeros(6)
+        V = zeros(6, 6)
+        W = zeros(6, 3)
+        Z = zeros(6)
         for (r,(i,j)) in enumerate(pairs)
             for k in 1:6
                 EU = E[k] * u_0_ij
@@ -422,13 +418,11 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
             Z[r] = -2*lambda*u_2_ij[i,j]
         end
 
+
         X = zeros(3,6)
-        for i in 1:3, k in 1:6
-            s = 0.0
-            for j in 1:3, l in 1:3
-                s += 2*E[k][j,l]*u_0_ijk[j,l,i]
-            end
-            X[i,k] = s + dot(E[k][i,:], u_2_i)
+        for i in 1:3, (k, (a,b)) in enumerate(pairs)
+            s = a == b ? 2.0 : 4.0
+            X[i,k] = s * u_0_ijk[k, i] + dot(E[k][i,:], u_2_i)
         end
 
         Y = (u_4 - u_2^2)*I + 2*(u_2_ij - u_2*u_0_ij)
@@ -439,27 +433,18 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     end
     x = A\b
 
-    fp_c::Array{Float64} = zeros(3, 3)
-    fp_gamma::Array{Float64} = zeros(3)
-    fp_c[1, 1] = x[1]
-    fp_c[1, 2] = fp_c[2, 1] = x[2]
-    fp_c[1, 3] = fp_c[3, 1] = x[3]
-    fp_c[2, 2] = x[4]
-    fp_c[2, 3] = fp_c[3, 2] = x[5]
-    fp_c[3, 3] = x[6]
-    fp_gamma[1] = x[7]
-    fp_gamma[2] = x[8]
-    fp_gamma[3] = x[9]
+    fp_c::SMatrix{3, 3,Float64} = SMatrix{3, 3, Float64}([x[1] x[2] x[3]; x[2] x[4] x[5]; x[3] x[5] x[6]])
+    fp_gamma::SVector{3, Float64} = SVector{3, Float64}(x[7], x[8], x[9])
 
-    N_i::Array{Float64} = zeros(3)
     N_2::Float64 = 0.0
     for part_id in indexer.start1:indexer.end1
         w = particles[part_id].w
-        c = particles[part_id].v - u_ave
+        c::SVector{3, Float64} = SVector{3, Float64}(particles[part_id].v - u_ave)
         c2 = dot(c, c)
 
-        N_i = τ*( fp_c[:, 1] * c[1] + fp_c[:, 2] * c[2] + fp_c[:, 3] * c[3] + fp_gamma[:] * (c2 - u_2)
-                + lambda * (c[:] * c2 - u_2_i[:]))
+        N_i::SVector{3, Float64} = SVector{3, Float64}(τ*( fp_c[:, 1] * c[1]
+                + fp_c[:, 2] * c[2] + fp_c[:, 3] * c[3] + fp_gamma[:] * (c2 - u_2)
+                + lambda * (c[:] * c2 - u_2_i[:])))
 
         N_2 += dot(N_i, N_i) * w
     end
@@ -487,14 +472,14 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
 
     for part_id in indexer.start1:indexer.end1
         i = part_id - indexer.start1 + 1
-
-        c = particles[part_id].v - u_ave
+        c::SVector{3, Float64} = SVector{3, Float64}(particles[part_id].v - u_ave)
         c2 = dot(c, c)
         
-        xi_u = [collision_data_fp.xvel_rand[i], collision_data_fp.yvel_rand[i], collision_data_fp.zvel_rand[i]]
+        xi_u::SVector{3, Float64} = SVector{3, Float64}([collision_data_fp.xvel_rand[i], collision_data_fp.yvel_rand[i], collision_data_fp.zvel_rand[i]])
 
-        N_i = τ*( fp_c[:, 1] * c[1] + fp_c[:, 2] * c[2] + fp_c[:, 3] * c[3] + fp_gamma[:] * (c2 - u_2)
-                + lambda * (c[:] * c2 - u_2_i[:]))
+        N_i::SVector{3, Float64} = SVector{3, Float64}(τ*( fp_c[:, 1] * c[1]
+                + fp_c[:, 2] * c[2] + fp_c[:, 3] * c[3] + fp_gamma[:] * (c2 - u_2)
+                + lambda * (c[:] * c2 - u_2_i[:])))
 
         # linear
         # c_new[i, :] = c * exp(-Δt / τ) + sqrt(2*es_old * (1-exp(-2*Δt/τ))/3.0) * xi_u
@@ -589,7 +574,6 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
         println("Ngamma²  = ", debug.ngamma / debug.n, ", ", debug.sqr_ngamma / debug.n - debug.ngamma^2 / debug.n^2)
         println("Ncubic²  = ", debug.ncubic / debug.n, ", ", debug.sqr_ncubic / debug.n - debug.ncubic^2 / debug.n^2)
 
-        pairs = ((1,1),(1,2),(1,3),(2,2),(2,3),(3,3))
         Ac  = zeros(6)
         Acc = zeros(3)
         for part_id in indexer.start1:indexer.end1
