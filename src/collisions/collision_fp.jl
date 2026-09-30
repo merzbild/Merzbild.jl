@@ -337,11 +337,16 @@ Model single-species elastic collisions using a cubic Fokker-Planck approximatio
 function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVector{D}, pia, cell, species, species_data, Δt, V) where D
     @inbounds indexer = pia.indexer[cell, species]
 
+    if indexer.n_local < 7
+        return nothing
+    end
+
     local_w::Float64 = 0
-    u_ave::Array{Float64} = zeros(3)
+    u_ave::SVector{3, Float64} = zeros(SVector{3, Float64})
 
     # Moments
     u_0_ij::Array{Float64} = zeros(3, 3)
+    u_0_ijk::Array{Float64} = zeros(3, 3, 3)
     u_2::Float64 = 0
     u_2_i::Array{Float64} = zeros(3)
     u_2_ij::Array{Float64} = zeros(3, 3)
@@ -372,12 +377,14 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
                 u_0_ij[i, j] += c[i] * c[j] * w
                 u_2_ij[i, j] += c2 * c[i] * c[j] * w
                 for k in 1:3
+                    u_0_ijk[i, j, k] += c[i] * c[j] * c[k] * w
                     u_2_ijk[i, j, k] += c2 * c[i] * c[j] * c[k] * w
                 end
             end
         end
     end
     u_0_ij /= local_w
+    u_0_ijk /= local_w
     u_2 /= local_w
     u_2_i /= local_w
     u_2_ij /= local_w
@@ -400,46 +407,35 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     A::Matrix{Float64} = zeros(9, 9)
     b::Vector{Float64} = zeros(9)
     begin # Construct Matrix
-        W_mat = [2*u_2_i[1] 0 0;
-        u_2_i[2] u_2_i[1] 0;
-        u_2_i[3] 0 u_2_i[1];
-        0 2*u_2_i[2] 0;
-        0 u_2_i[3] u_2_i[2];
-        0 0 2*u_2_i[3]]
-        
-        V_mat = [2*u_2_ij[1, 1] 2*u_2_ij[1, 2] 2*u_2_ij[1, 3] 0 0 0;
-        u_2_ij[1, 2] u_2_ij[2, 2]+u_2_ij[1, 1] u_2_ij[2, 3] u_2_ij[1, 2] u_2_ij[1, 3] 0;
-        u_2_ij[1, 3] u_2_ij[2, 3] u_2_ij[3, 3]+u_2_ij[1, 1] 0 u_2_ij[1, 2] u_2_ij[1, 3];
-        0 2*u_2_ij[1, 2] 0 2*u_2_ij[2, 2] 2*u_2_ij[2, 3] 0;
-        0 u_2_ij[1, 3] u_2_ij[1, 2] u_2_ij[2, 3] u_2_ij[3, 3]+u_2_ij[2, 2] u_2_ij[2, 3];
-        0 0 2*u_2_ij[1, 3] 0 2*u_2_ij[2, 3] 2*u_2_ij[3, 3]]
-        
-        X_mat = (2 * [u_2_ijk[1, 1, 1]-u_0_ij[1, 1]*u_2_i[1] 2*(u_2_ijk[1, 1, 2]-u_0_ij[1, 1]*u_2_i[2]) u_2_ijk[1, 1, 3]-u_0_ij[1, 3]*u_2_i[1];
-        2*(u_2_ijk[1, 1, 2]-u_0_ij[1, 1]*u_2_i[2]) 2*(u_2_ijk[1, 2, 2]-u_0_ij[1, 2]*u_2_i[2]) 2*(u_2_ijk[1, 2, 3]-u_0_ij[2, 3]*u_2_i[1]);
-        2*(u_2_ijk[1, 1, 3]-u_0_ij[1, 1]*u_2_i[3]) 2*(u_2_ijk[1, 2, 3]-u_0_ij[1, 2]*u_2_i[3]) 2*(u_2_ijk[1, 3, 3]-u_0_ij[1, 3]*u_2_i[2]);
-        u_2_ijk[1, 2, 2]-u_0_ij[1, 2]*u_2_i[2] u_2_ijk[2, 2, 2]-u_0_ij[2, 2]*u_2_i[2] u_2_ijk[2, 3, 3]-u_0_ij[2, 3]*u_2_i[2];
-        2*(u_2_ijk[1, 2, 3]-u_0_ij[1, 2]*u_2_i[3]) 2*(u_2_ijk[2, 2, 3]-u_0_ij[2, 2]*u_2_i[3]) 2*(u_2_ijk[2, 3, 3]-u_0_ij[2, 2]*u_2_i[3]);
-        u_2_ijk[1, 3, 3]-u_0_ij[1, 3]*u_2_i[3] u_2_ijk[2, 3, 3]-u_0_ij[2, 3]*u_2_i[3] u_2_ijk[3, 3, 3]-u_0_ij[3, 3]*u_2_i[3]]
-        + [u_4_i[1]-u_2_i[1]*u_2 0 0;
-        u_4_i[2]-u_2_i[2]*u_2 u_4_i[1]-u_2_i[1]*u_2 0;
-        u_4_i[3]-u_2_i[3]*u_2 0 u_4_i[1]-u_2_i[1]*u_2;
-        0 u_4_i[2]-u_2_i[2]*u_2 0;
-        0 u_4_i[3]-u_2_i[3]*u_2 u_4_i[2]-u_2_i[2]*u_2;
-        0 0 u_4_i[3]-u_2_i[3]*u_2])
-        
-        Y_mat = - 2 * u_2 * u_0_ij + 2 * u_2_ij + (u_4 - u_2^2) * I
-        
-        A = vcat(hcat(V_mat, W_mat), hcat(X_mat', Y_mat))
+        pairs = ((1,1),(1,2),(1,3),(2,2),(2,3),(3,3))
+        E = [(M = zeros(3,3); M[a,b] = 1.0; M[b,a] = 1.0; M) for (a,b) in pairs]
 
-        Z_mat = -2 * lambda * [u_2_ij[1, 1], u_2_ij[1, 2], u_2_ij[1, 3], u_2_ij[2, 2], u_2_ij[2, 3], u_2_ij[3, 3]]
-        
-        R_mat = ((-2*Pr + 3) / τ * [u_2_i[1], u_2_i[2], u_2_i[3]]
-        + lambda * [-3*u_4_i[1] + u_2*u_2_i[1] + 2*(u_0_ij[1, 1]*u_2_i[1] + u_0_ij[1, 2]*u_2_i[2] + u_0_ij[1, 3]*u_2_i[3]),
-                    -3*u_4_i[2] + u_2*u_2_i[2] + 2*(u_0_ij[1, 2]*u_2_i[1] + u_0_ij[2, 2]*u_2_i[2] + u_0_ij[2, 3]*u_2_i[3]),
-                    -3*u_4_i[3] + u_2*u_2_i[3] + 2*(u_0_ij[1, 3]*u_2_i[1] + u_0_ij[2, 3]*u_2_i[2] + u_0_ij[3, 3]*u_2_i[3])])
+        V = zeros(6,6); W = zeros(6,3); Z = zeros(6)
+        for (r,(i,j)) in enumerate(pairs)
+            for k in 1:6
+                EU = E[k] * u_0_ij
+                V[r,k] = EU[i,j] + EU[j,i] # c_il<u_l u_j> + c_jl<u_l u_i>
+            end
+            for m in 1:3
+                W[r,m] = (i==m)*u_2_i[j] + (j==m)*u_2_i[i]
+            end
+            Z[r] = -2*lambda*u_2_ij[i,j]
+        end
 
-        b = vcat(Z_mat, R_mat)
+        X = zeros(3,6)
+        for i in 1:3, k in 1:6
+            s = 0.0
+            for j in 1:3, l in 1:3
+                s += 2*E[k][j,l]*u_0_ijk[j,l,i]
+            end
+            X[i,k] = s + dot(E[k][i,:], u_2_i)
+        end
 
+        Y = (u_4 - u_2^2)*I + 2*(u_2_ij - u_2*u_0_ij)
+        R = (3 - 2Pr)/τ * u_2_i + lambda*(-3*u_4_i + u_2*u_2_i + 2*(u_0_ij*u_2_i))
+
+        A = [V W; X Y]
+        b = [Z; R]
     end
     x = A\b
 
@@ -518,7 +514,7 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
         particles[part_id].v = u_ave + c_new[i, :] # * c_scaling_factor
     end
 
-    if cell == 50
+    if cell == 50 && false
         debug.tau += τ
         debug.lambda += lambda
         debug.norm_c += norm(fp_c)
@@ -593,19 +589,33 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
         println("Ngamma²  = ", debug.ngamma / debug.n, ", ", debug.sqr_ngamma / debug.n - debug.ngamma^2 / debug.n^2)
         println("Ncubic²  = ", debug.ncubic / debug.n, ", ", debug.sqr_ncubic / debug.n - debug.ncubic^2 / debug.n^2)
 
+        pairs = ((1,1),(1,2),(1,3),(2,2),(2,3),(3,3))
+        Ac  = zeros(6)
+        Acc = zeros(3)
+        for part_id in indexer.start1:indexer.end1
+            c  = particles[part_id].v - u_ave
+            w  = particles[part_id].w
+            c2 = dot(c, c)
 
+            Ad  = fp_c * c + fp_gamma * (c2 - u_2) + lambda * (c * c2 - u_2_i)  # renamed, no clash with matrix A
+            Adc = dot(Ad, c)                                                     # A_j c_j
+
+            for (k, (i, j)) in enumerate(pairs)
+                Ac[k] += (Ad[i]*c[j] + Ad[j]*c[i]) * w
+            end
+            for i in 1:3
+                Acc[i] += (Ad[i]*c2 + 2*Adc*c[i]) * w
+            end
         end
+        Ac  /= local_w
+        Acc /= local_w
+        Acc -= (3 - 2*Pr)/τ * u_2_i
+
+        println("rel Ac  = ", norm(Ac)  / (norm(u_0_ij)/τ))
+        println("rel Acc = ", norm(Acc) / (norm(u_2_i)/τ))
+
     end
 end
 
-# tau       = 4.392757078938857e-8, 1.7997063284834197e-17
-# lambda    = -0.00321605470445884, 1.552423298728727e-5
-# norm(c)   = 0.0057334907373170745, 4.988236418649662e-5
-# norm(gam) = 1.0309903128438367, 2.650921464245731
-# N2        = 0.000434762481290049, 4.9045077664753335e-6
-# Atilde    = 4207.810804158987, 265951.180198092
-# u2        = 281502.19283129985, 7.022535671084595e8
-# u4/u2^2   = 1.6606996635621736, 0.008273063876746978
-# det(pi)   = 1.2078879630460278e6, 3.266556598299399e13
-# cond(A)   = 132022.56850986503, 1.2069697122567799e10
-# residual  = 2.6267614246922707e-14, 3.8587159331804055e-28
+
+end
