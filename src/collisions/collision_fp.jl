@@ -287,6 +287,22 @@ function particle_ranges(indexer::ParticleIndexer)
 end
 
 """
+Provides Upper right indecies for a 3x3 matrix
+"""
+const PAIRS = ((1,1), (1,2), (1,3), (2,2), (2,3), (3,3))
+
+"""
+Provides symetric matricies for Matrix construction algorithms
+"""
+const E_MATS = ntuple(6) do k
+    a, b = PAIRS[k]
+    M = zeros(3, 3)
+    M[a, b] = 1.0
+    M[b, a] = 1.0
+    SMatrix{3,3,Float64,9}(M)
+end
+
+"""
     fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVector{D}, pia, cell, species, species_data, Δt, V) where D
 
 Model single-species elastic collisions using a cubic Fokker-Planck approximation.
@@ -374,12 +390,9 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
         Am::MMatrix{9,9,Float64} = zeros(MMatrix{9,9,Float64})
         bm::MVector{9,Float64} = zeros(MVector{9,Float64})
 
-        pairs = ((1,1), (1,2), (1,3), (2,2), (2,3), (3,3))
-        E = [(M = zeros(3,3); M[a,b] = 1.0; M[b,a] = 1.0; SMatrix{3, 3, Float64}(M)) for (a,b) in pairs]
-
-        for (r,(i,j)) in enumerate(pairs)
+        for (r,(i,j)) in enumerate(PAIRS)
             for k in 1:6
-                EU::SMatrix{3, 3, Float64} = E[k] * u_0_ij
+                EU::SMatrix{3, 3, Float64} = E_MATS[k] * u_0_ij
                 Am[r,k] = EU[i,j] + EU[j,i] # c_il<u_l u_j> + c_jl<u_l u_i>
             end
             for m in 1:3
@@ -388,9 +401,9 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
             bm[r] = -2*lambda*u_2_ij[i,j]
         end
 
-        for i in 1:3, (k, (a,b)) in enumerate(pairs)
+        for i in 1:3, (k, (a,b)) in enumerate(PAIRS)
             s = a == b ? 2.0 : 4.0
-            Am[6+i,k] = s * u_0_ijk[k, i] + dot(E[k][i,:], u_2_i)
+            Am[6+i,k] = s * u_0_ijk[k, i] + dot(E_MATS[k][i,:], u_2_i)
         end
 
         Y = (u_4 - u_2^2)*I + 2*(u_2_ij - u_2*u_0_ij)
