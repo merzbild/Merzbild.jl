@@ -265,12 +265,26 @@ for equal-weight particles this reduces to the plain (unweighted) normalization.
     end
 end
 
+"""
+    function particle_ranges(indexer)
 
+Returns a tuple of the two ranges of a `ParticleIndexer` struct.
 
-function check_nan_inf(A)
-    return any(x -> isnan(x) || isinf(x), A)
+# Positional arguments
+* `indexer`: a `ParticleIndexer` struct
+   
+# Example Usage
+```
+for particle_range in particle_ranges(indexer), part_id in particle_range
+    ... # loops through every particle
 end
-
+```
+"""
+function particle_ranges(indexer::ParticleIndexer)
+    r1 = indexer.n_group1 > 0 ? (indexer.start1:indexer.end1) : (1:0)
+    r2 = indexer.n_group2 > 0 ? (indexer.start2:indexer.end2) : (1:0)
+    return (r1, r2)
+end
 
 """
     fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVector{D}, pia, cell, species, species_data, Δt, V) where D
@@ -315,13 +329,13 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     lambda::Float64 = 0
     Pr::Float64 = 2.0/3.0
 
-    for part_id in indexer.start1:indexer.end1
+    for particle_range in particle_ranges(indexer), part_id in particle_range
         u_ave += particles[part_id].v * particles[part_id].w
         local_w += particles[part_id].w
     end
     u_ave /= local_w
 
-    for part_id in indexer.start1:indexer.end1
+    for particle_range in particle_ranges(indexer), part_id in particle_range
         w = particles[part_id].w
         # From here on particles[part_id].v is thermal velocity
         c::SVector{3, Float64} = particles[part_id].v = particles[part_id].v - u_ave
@@ -395,11 +409,11 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
         x = A\b
     end
 
-    fp_c::SMatrix{3, 3,Float64} = SMatrix{3, 3, Float64}([x[1] x[2] x[3]; x[2] x[4] x[5]; x[3] x[5] x[6]])
+    fp_c::SMatrix{3, 3,Float64} = SMatrix{3, 3, Float64}(x[1], x[2], x[3], x[2], x[4], x[5], x[3], x[5], x[6])
     fp_gamma::SVector{3, Float64} = SVector{3, Float64}(x[7], x[8], x[9])
 
     N_2::Float64 = 0.0
-    for part_id in indexer.start1:indexer.end1
+    for particle_range in particle_ranges(indexer), part_id in particle_range
         w = particles[part_id].w
         c::SVector{3, Float64} = particles[part_id].v
         c2 = dot(c, c)
@@ -427,8 +441,9 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     collision_data_fp.vel_ave = u_ave
     scale_norm_rands!(collision_data_fp, particles, indexer, local_w)
 
-    for part_id in indexer.start1:indexer.end1
-        i = part_id - indexer.start1 + 1
+    i::Int64 = 0
+    for particle_range in particle_ranges(indexer), part_id in particle_range
+        i = i + 1
         c::SVector{3, Float64} = particles[part_id].v
         c2 = dot(c, c)
         
@@ -448,10 +463,11 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     end
 
 
-    for part_id in indexer.start1:indexer.end1
+    for particle_range in particle_ranges(indexer), part_id in particle_range
         # From here on particles[part_id].v is new velocity
         particles[part_id].v = u_ave + particles[part_id].v
     end
+    return nothing
 end
 
 
