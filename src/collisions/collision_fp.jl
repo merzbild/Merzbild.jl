@@ -440,6 +440,9 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     N_2 /= local_w
 
     Ã = 2.0 / 3.0 * es_old * (1 - exp(-2 * Δt / τ)) - (Δt / τ)^2 * N_2 / 3.0
+    if(Ã < 0)
+        throw("Fokker Planck (cubic): Ã is $Ã. Either (Δt / τ) is too big or the simulation is too noisy. ")
+    end
     # BC_intermediate = (2.0 / 3.0 * es_old + N_2 * (Δt/τ)^2 / (3 * (exp(-2*Δt/τ) - 1)))
     # B = τ^2 * BC_intermediate *(2*Δt/τ - (1 - exp(-Δt/τ))*(3 - exp(-Δt/τ)))
     # C = τ * BC_intermediate * (1 - exp(-Δt/τ))^2
