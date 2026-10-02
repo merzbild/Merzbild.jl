@@ -190,36 +190,23 @@ for equal-weight particles this reduces to the plain (unweighted) normalization.
 * `local_w`: the total computational weight of the particles in the cell
 """
 @inline function scale_norm_rands!(collision_data_fp, particles, indexer, local_w)
-    n_begin = indexer.start1
-    n_end = indexer.end1
-    s2 = indexer.start2
-    e2 = indexer.end2
-
     collision_data_fp.mean = SVector{3,Float64}(0.0, 0.0, 0.0)
     collision_data_fp.stddev = SVector{3,Float64}(0.0, 0.0, 0.0)
 
-    @inbounds for part_id in n_begin:n_end
-        i = part_id - n_begin + 1
+    i::Int64 = 0
+    for particle_range in particle_ranges(indexer), part_id in particle_range
+        i += 1
         w = particles[part_id].w
         collision_data_fp.mean = collision_data_fp.mean + w * SVector{3,Float64}(collision_data_fp.xvel_rand[i],
                                                                                  collision_data_fp.yvel_rand[i],
                                                                                  collision_data_fp.zvel_rand[i])
     end
 
-    if indexer.n_group2 > 0
-        @inbounds for part_id in s2:e2
-            i = part_id - n_begin + 1
-            w = particles[part_id].w
-            collision_data_fp.mean = collision_data_fp.mean + w * SVector{3,Float64}(collision_data_fp.xvel_rand[i],
-                                                                                     collision_data_fp.yvel_rand[i],
-                                                                                     collision_data_fp.zvel_rand[i])
-        end
-    end
-
     collision_data_fp.mean = collision_data_fp.mean / local_w
 
-    @inbounds for part_id in n_begin:n_end
-        i = part_id - n_begin + 1
+    i = 0
+    for particle_range in particle_ranges(indexer), part_id in particle_range
+        i += 1
         w = particles[part_id].w
 
         collision_data_fp.xvel_rand[i] -= collision_data_fp.mean[1]
@@ -231,37 +218,14 @@ for equal-weight particles this reduces to the plain (unweighted) normalization.
                                                                                      collision_data_fp.zvel_rand[i]^2)
     end
 
-    if indexer.n_group2 > 0
-        @inbounds for part_id in s2:e2
-            i = part_id - n_begin + 1
-            w = particles[part_id].w
-
-            collision_data_fp.xvel_rand[i] -= collision_data_fp.mean[1]
-            collision_data_fp.yvel_rand[i] -= collision_data_fp.mean[2]
-            collision_data_fp.zvel_rand[i] -= collision_data_fp.mean[3]
-
-            collision_data_fp.stddev = collision_data_fp.stddev + w * SVector{3,Float64}(collision_data_fp.xvel_rand[i]^2,
-                                                                                         collision_data_fp.yvel_rand[i]^2,
-                                                                                         collision_data_fp.zvel_rand[i]^2)
-        end
-    end
-
     collision_data_fp.stddev = SVector{3,Float64}(sqrt.(local_w ./ collision_data_fp.stddev))
 
-    @inbounds for part_id in n_begin:n_end
-        i = part_id - n_begin + 1
+    i = 0
+    for particle_range in particle_ranges(indexer), part_id in particle_range
+        i += 1
         collision_data_fp.xvel_rand[i] *= collision_data_fp.stddev[1]
         collision_data_fp.yvel_rand[i] *= collision_data_fp.stddev[2]
         collision_data_fp.zvel_rand[i] *= collision_data_fp.stddev[3]
-    end
-
-    if indexer.n_group2 > 0
-        @inbounds for part_id in s2:e2
-            i = part_id - n_begin + 1
-            collision_data_fp.xvel_rand[i] *= collision_data_fp.stddev[1]
-            collision_data_fp.yvel_rand[i] *= collision_data_fp.stddev[2]
-            collision_data_fp.zvel_rand[i] *= collision_data_fp.stddev[3]
-        end
     end
 end
 
