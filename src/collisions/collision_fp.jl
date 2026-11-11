@@ -422,6 +422,7 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     collision_data_fp.vel_ave = u_ave
     scale_norm_rands!(collision_data_fp, particles, indexer, local_w)
 
+    u_2_new::Float64 = 0
     i::Int64 = 0
     for particle_range in particle_ranges(indexer), part_id in particle_range
         i = i + 1
@@ -440,13 +441,19 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
         
         # cubic
         # From here on particles[part_id].v is new thermal velocity
-        particles[part_id].v = c * exp(-Δt / τ) + sqrt(Ã) * xi_u + Δt / τ * N_i
-    end
+        particles[part_id].v = c_new::SVector{3, Float64} = c * exp(-Δt / τ) + sqrt(Ã) * xi_u + Δt / τ * N_i
 
+        u_2_new += dot(c_new, c_new) * particles[part_id].w
+    end
+    u_2_new /= local_w
+
+    es_new::Float64 = 0.5 * u_2_new
+
+    alpha::Float64 = sqrt(es_old / es_new)
 
     for particle_range in particle_ranges(indexer), part_id in particle_range
         # From here on particles[part_id].v is new velocity
-        particles[part_id].v = u_ave + particles[part_id].v
+        particles[part_id].v = u_ave + particles[part_id].v * alpha
     end
     return nothing
 end
