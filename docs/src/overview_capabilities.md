@@ -37,9 +37,9 @@ See [the section on implemented collision algorithms](pic.md) for more details.
 The following particle merging algorithms are available for variable-weight DSMC
 simulations:
 
-  1. A grid-based merging algorithm as described in [Oblapenko et al. (2020)](https://doi.org/10.1016/j.jcp.2020.109302) (see also [Vranic et al. (2015)](https://doi.org/10.1016/j.cpc.2015.01.020)), supporting `N:2`
-  2. The octree merging algorithm of [Martin and Cambier (2016)](https://doi.org/10.1016/j.jcp.2016.01.020), supporting `N:2` and conservative `N:1` merging
-  3. A Non-Negative Least Squares (NNLS)-based merging approach described in [Oblapenko and Torrilhon (2026)](https://doi.org/10.48550/arXiv.2604.00668)
+  1. A grid-based merging algorithm as described in [Oblapenko et al. (2020)](https://doi.org/10.1016/j.jcp.2020.109302) (see also [Vranic et al. (2015)](https://doi.org/10.1016/j.cpc.2015.01.020)), supporting `N:2` merging in each grid cell
+  2. The octree merging algorithm of [Martin and Cambier (2016)](https://doi.org/10.1016/j.jcp.2016.01.020), supporting `N:2` and conservative `N:1` merging in each octree bin
+  3. A Non-Negative Least Squares (NNLS)-based merging approach described in [Oblapenko and Torrilhon (2026)](https://doi.org/10.1016/j.jcp.2026.115503)
   4. The roulette merge of [Watrous, Seidel et al (2023)](https://www.osti.gov/servlets/purl/2431184), supporting a conservative re-scaling of post-merge particles
 
 See [the section on implemented merging algorithms](merging.md) for more details.
