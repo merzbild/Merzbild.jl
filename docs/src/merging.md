@@ -63,8 +63,8 @@ momentum and energy.
 
 The NNLS (non-negative least squares) merging routines cast moment preservation as a non-negative
 least squares problem, following [Oblapenko and Torrilhon (2026)](https://doi.org/10.1016/j.jcp.2026.115503).
-The set of preserved moments and the
-workspace are held in an [`NNLSMerge`](@ref) instance; [`compute_multi_index_moments`](@ref) is a
+The set of preserved velocity and spatial moments and the associated pre-allocated matrices and vectors
+are held in an [`NNLSMerge`](@ref) instance; [`compute_multi_index_moments`](@ref) is a
 helper for building the multi-index moment set. All variants return `-1` on failure (residual too
 large, or no reduction in particle count achieved).
 
