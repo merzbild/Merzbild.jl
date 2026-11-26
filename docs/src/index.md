@@ -1,11 +1,11 @@
 # Merzbild.jl
 
-**Merzbild.jl** is a Direct Simulation Monte Carlo (DSMC) code written purely in Julia.
+[**Merzbild.jl**](https://github.com/merzbild/Merzbild.jl) is a Direct Simulation Monte Carlo (DSMC) code written purely in Julia.
 It provides all the necessary building blocks for building a DSMC simulation, i.e.
-particle indexing, collisions, file I/O. Combining these blocks together is left up
+particle indexing, collisions, file I/O, routines for multi-threaded simulations. Combining these blocks together is left up
 to the user; examples can be found in the `simulations` directory.
 It supports variable-weight DSMC and stochastic linear Fokker-Planck simulations and ionized flow simulations;
-PIC capabilities are in development.
+electrostatic particle-in-cell simulations are also possible.
 
 The goals are to provide a modular, thoroughly tested, easy-to-read and easy-to-extend code
 for quick implementation and testing of new ideas.
