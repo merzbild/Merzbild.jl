@@ -124,6 +124,7 @@ swpm!
 ## Fokker-Planck computations
 ```@docs
 fp_linear!
+fp_cubic!
 ```
 
 ## Electron-neutral interactions
