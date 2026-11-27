@@ -111,7 +111,7 @@ const nx = 50
 const ppc = 1000
 const Δt = 2.59e-9
 const output_freq = 1000
-const n_timesteps = 50000
+const n_t = 50000
 const avg_start = 14000
 
 
@@ -120,4 +120,4 @@ const out_folder = "scratch/data/"
 const sim_name = "couette_fp_cubic_$(seed)"
 
 
-run(seed, T_wall, v_wall, L, ndens, nx, ppc, Δt, output_freq, n_timesteps, avg_start, out_folder, sim_name)
+run(seed, T_wall, v_wall, L, ndens, nx, ppc, Δt, output_freq, n_t, avg_start, out_folder, sim_name)

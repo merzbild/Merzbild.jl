@@ -11,9 +11,9 @@ linearly with the number of particles in the cell, independent of the local coll
 timestep and many particles --- the FP model can use a coarser timestep, making it much cheaper. It is thus well
 suited to dense or near-continuum flows, and to hybrid schemes.
 
-Currently, the linear Fokker-Planck model of
+Currently, the linear and cubice Fokker-Planck models of
 [Gorji, Torrilhon and Jenny (2011)](https://doi.org/10.1017/jfm.2011.188)
-is implemented for single-species elastic collisions, for both fixed- and variable-weight particles. Since
+are implemented for single-species elastic collisions, for both fixed- and variable-weight particles. Since
 no pair-wise particle collisions are performed, no particle merging is required even if variable-weight particles are used.
 
 ## Loading interaction data
@@ -37,8 +37,8 @@ collision_data_fp = CollisionDataFP(ppc * 2)
 ```
 
 ## Performing FP collisions
-Single-species elastic collisions using the linear FP model are performed by calling [`fp_linear!`](@ref) once per
-cell:
+Single-species elastic collisions using the linear FP model are performed by calling [`fp_linear!`](@ref) or
+[`fp_cubic!`](@ref) once per cell:
 ```julia
 fp_linear!(rng, collision_data_fp, interaction_data[1, 1], particles[1], pia, cell, 1, species_data, Δt, grid.cells[cell].V)
 ```
@@ -46,10 +46,12 @@ Here `interaction_data[1, 1]` is the (single) self-interaction, `cell` is the in
 `Δt` is the timestep, and the last argument is the volume of the physical cell. The function updates the particle
 velocities in place; it computes the relaxation time from the local temperature and density
 (see [`Merzbild.compute_relaxation_time`](@ref)), advances the velocities via the Langevin step, and finally rescales
-them to conserve energy exactly.
+them to conserve energy exactly. The call syntax of the cubic FP model is identical.
 
-Note that the FP model requires at least 7 particles in a cell to produce a meaningful update; if fewer are present,
+Note that the linear FP model requires at least 7 particles in a cell to produce a meaningful update; if fewer are present,
 [`fp_linear!`](@ref) returns without modifying the particles.
+[`fp_cubic!`](@ref) prints a statement if part of the update becomes unstable (either due to few particles or a very
+large timestep relative to the local mean collision time).
 
 ## Example: bringing it all together
 The FP collision routine slots into the same grid/boundary-condition/convection machinery used for 1D DSMC

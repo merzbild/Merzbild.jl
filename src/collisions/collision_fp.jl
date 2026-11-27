@@ -251,12 +251,12 @@ function particle_ranges(indexer::ParticleIndexer)
 end
 
 """
-Provides Upper right indecies for a 3x3 matrix
+Provides upper right indices for a 3x3 matrix
 """
 const PAIRS = ((1,1), (1,2), (1,3), (2,2), (2,3), (3,3))
 
 """
-Provides symetric matricies for Matrix construction algorithms
+Provides symmetric matrices for matrix construction algorithms
 """
 const E_MATS = ntuple(6) do k
     a, b = PAIRS[k]
@@ -270,6 +270,8 @@ end
     fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVector{D}, pia, cell, species, species_data, Δt, V) where D
 
 Model single-species elastic collisions using a cubic Fokker-Planck approximation.
+If not enough particles are present and/or the timestep is too large, part of the update will be discarded
+to avoid taking the square root of a negative value.
 
 # Positional arguments
 * `rng`: the random number generator
@@ -339,7 +341,6 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     u_4 /= local_w
     u_4_i /= local_w
     
-
     es_old = 0.5 * u_2
     τ = compute_relaxation_time(interaction, species_data, species, V, es_old, local_w)
 

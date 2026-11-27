@@ -23,15 +23,15 @@ See [the section on implemented collision algorithms](pic.md) for more details.
 
 ## Fokker-Planck collisions
 As an alternative to DSMC, one can use the stochastic Fokker-Planck algorithm to simulate the particle collisions.
-Currently, the linear Fokker-Planck model of [Gorji, Torrilhon, and Jenny (2011)](https://doi.org/10.1017/jfm.2011.188) is implemented (currently single-species only). 
+Currently, the linear and cubic Fokker-Planck models of [Gorji, Torrilhon, and Jenny (2011)](https://doi.org/10.1017/jfm.2011.188) are implemented (currently single-species only). 
 For more details, see [Collision algorithms](@ref).
 
 See [the section on implemented collision algorithms](pic.md) for more details.
 
 |                        | **Linear**                                        | **Cubic** |
 |:----------------------:|:-----------------------------------------:|:----:|
-| Fixed-weight Fokker-Planck      | ✅                                        | ❌ |
-| Variable-weight Fokker-Planck   | ✅ | ❌ |
+| Fixed-weight Fokker-Planck      | ✅                                        | ✅ |
+| Variable-weight Fokker-Planck   | ✅ | ✅ |
 
 ## Particle merging algorithms
 The following particle merging algorithms are available for variable-weight DSMC
