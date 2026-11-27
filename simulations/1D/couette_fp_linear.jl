@@ -119,4 +119,4 @@ const avg_start = 14000
 
 const seed = 84729
 
-run(seed, T_wall, v_wall, L, ndens, nx, ppc, Δt, output_freq, n_timesteps, avg_start)
+run(seed, T_wall, v_wall, L, ndens, nx, ppc, Δt, output_freq, n_t, avg_start)
