@@ -24,6 +24,7 @@ Merzbild.delete_batch_end_group1!
 Merzbild.delete_batch_end_group2!
 Merzbild.find_index_last_after_group1_delete!
 Merzbild.find_index_last_after_group2_delete!
+Merzbild.particle_ranges
 ```
 
 ## Loading species and interaction data
@@ -239,6 +240,8 @@ Merzbild.compute_mixed_moment
 Merzbild.temperature_normalization
 Merzbild.scale_columns!
 Merzbild.scale_rows_and_columns!
+Merzbild.PAIRS
+Merzbild.E_MATS
 ```
 
 ## NNLS
