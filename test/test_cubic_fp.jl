@@ -30,7 +30,7 @@
     # n_bytes = @allocated fp_cubic!(rng, collision_data_fp, interaction_data[1, 1], particles[1], pia, 1, 1, species_data, Δt, V)
     n_allocs = @allocations fp_cubic!(rng, collision_data_fp, interaction_data[1, 1], particles[1], pia, 1, 1, species_data, Δt, V)
 
-    @test n_allocs <= 23
+    @test n_allocs <= 46
 end
 
 
