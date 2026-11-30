@@ -11,7 +11,7 @@ linearly with the number of particles in the cell, independent of the local coll
 timestep and many particles --- the FP model can use a coarser timestep, making it much cheaper. It is thus well
 suited to dense or near-continuum flows, and to hybrid schemes.
 
-Currently, the linear and cubice Fokker-Planck models of
+Currently, the linear and cubic Fokker-Planck models of
 [Gorji, Torrilhon and Jenny (2011)](https://doi.org/10.1017/jfm.2011.188)
 are implemented for single-species elastic collisions, for both fixed- and variable-weight particles. Since
 no pair-wise particle collisions are performed, no particle merging is required even if variable-weight particles are used.
@@ -162,5 +162,5 @@ close_netcdf(ds_avg)
 Now we have an overview of how to
 
 1. Set up the FP-specific `CollisionDataFP` data structure
-2. Perform single-species elastic collisions using the linear Fokker-Planck model
+2. Perform single-species elastic collisions using the linear or cubic Fokker-Planck model
 3. Drop the FP collision step into the existing 1D grid/convection machinery in place of DSMC collisions

@@ -20,7 +20,7 @@ The table below lists support for the fixed- and variable-weight versions of the
 |:----------------------:|:-----------------------------------------:|:----:|
 | Fixed-weight DSMC      | ✅                                        | ✅ |
 | Variable-weight DSMC   | ✅ | ✅ |
-| Fixed-weight Fokker-Planck| Linear | Linear |
+| Fixed-weight Fokker-Planck| Linear, cubic | Linear, cubic |
 
 A more detailed overview of the capabilities is given on the [Overview of capabilities](@ref) page.
 
