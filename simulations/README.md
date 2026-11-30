@@ -44,7 +44,9 @@ extracted from a Couette flow, the thermal conductivity from a Fourier flow, bot
 computed outside of the Knudsen layers
 * `1D/couette_benchmarking.jl` - Couette flow simulation with fixed-weight particles; uses `TimerOutputs.jl` for
 timing of various parts of the simulation
-* `1D/couette_fp.jl` - Couette flow simulation with fixed-weight particles; uses the linear Fokker-Planck model for particle collisions
+* `1D/couette_fp_cubic.jl` - Couette flow simulation with fixed-weight particles; uses the cubic Fokker-Planck model for particle collisions
+* `1D/couette_fp_linear.jl` - Couette flow simulation with fixed-weight particles; uses the linear Fokker-Planck model for particle collisions
+* `1D/couette_fp_vw.jl` - Couette flow simulation with variable-weight particles; uses the linear Fokker-Planck model for particle collisions
 * `1D/couette_multithreaded_varweight_octree.jl` - multithreaded Couette flow simulation with variable weight particles and octree N:2 merging
 * `1D/couette_multithreaded.jl` - multithreaded Couette flow simulation with fixed-weight particles
 * `1D/couette_varweight_nnls.jl` - Couette flow simulation with variable weight particles and NNLS merging
