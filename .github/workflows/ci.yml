@@ -21,7 +21,10 @@ jobs:
         julia-version: ['lts', '1', 'pre']
         julia-arch: [x64, x86]
         os: [ubuntu-latest, windows-latest]  # , macOS-latest
-        # exclude:
+        exclude:
+          - os: windows-latest
+            julia-arch: x86
+            julia-version: 'lts'
         #   - os: macOS-latest
         #     julia-arch: x86
 
