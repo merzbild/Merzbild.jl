@@ -1,6 +1,8 @@
 # Changelog
 
 ## v0.8.8
+* Optimizing resizing of buffer
+* Fixes in SWPM particle creation
 
 ## v0.8.7
 * Cubic Fokker-Planck (implementation by Leif Nelissen)
