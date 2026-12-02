@@ -299,7 +299,7 @@ function swpm!(rng, model::AbstractScatteringModel, collision_factors_swpm, coll
                 collision_factors_swpm.n_coll_performed += 1
                 compute_com!(collision_data, interaction[species, species], particles[i], particles[k])
                 # do collision
-                if (length(particles) <= max(pia.n_total[species], pia.index_last[species]))
+                if (length(particles) < pia.index_last[species] + 2)
                     resize!(particles, length(particles)+DELTA_PARTICLES)
                 end
 
@@ -309,15 +309,17 @@ function swpm!(rng, model::AbstractScatteringModel, collision_factors_swpm, coll
                 particles[k].w -= Δw
 
                 update_buffer_index_new_particle!(particles, pia, cell, species)
-                particles[pia.n_total[species]].w = Δw
-                particles[pia.n_total[species]].v = particles[i].v
-                particles[pia.n_total[species]].x = particles[i].x
+                i_new = pia.index_last[species]
+                particles[i_new].w = Δw
+                particles[i_new].v = particles[i].v
+                particles[i_new].x = particles[i].x
                 update_buffer_index_new_particle!(particles, pia, cell, species)
-                particles[pia.n_total[species]].w = Δw
-                particles[pia.n_total[species]].v = particles[k].v
-                particles[pia.n_total[species]].x = particles[k].x
+                k_new = pia.index_last[species]
+                particles[k_new].w = Δw
+                particles[k_new].v = particles[k].v
+                particles[k_new].x = particles[k].x
                 scatter!(rng, model, collision_data, interaction[species, species],
-                         particles[pia.n_total[species]-1], particles[pia.n_total[species]])
+                         particles[i_new], particles[k_new])
             end
         end
     end
