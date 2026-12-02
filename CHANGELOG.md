@@ -1,5 +1,7 @@
 # Changelog
 
+## v0.8.8
+
 ## v0.8.7
 * Cubic Fokker-Planck (implementation by Leif Nelissen)
 
