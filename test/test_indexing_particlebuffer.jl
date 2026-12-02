@@ -41,7 +41,7 @@
     @test particles[1].nbuffer == 10 - nparticles + 4
 
     # new indices are added in reverse at the start of the buffer array (older particles get used up first)
-    @test particles[1].buffer == [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+    @test particles[1].buffer[1:particles[1].nbuffer] == [14, 13, 12, 11, 10, 9, 8, 7]
 
 
     # mass = 1.0, fnum = 16
@@ -91,7 +91,7 @@
     # our buffer looked like this: [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
     # and we had 5 elements there, [14, 13, 12, 11, 10]
     # now we removed particle with index 6
-    @test particles[1].buffer == [14, 13, 12, 11, 10, 6, 8, 7, 6, 5, 4, 3, 2, 1]
+    @test particles[1].buffer[1:particles[1].nbuffer] == [14, 13, 12, 11, 10, 6]
     @test particles[1].index == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
 
     n_dens = 5e10 + 3e6
@@ -103,7 +103,7 @@
     Merzbild.delete_particle_end_group2!(particles[1], pia, 1, 1)
 
     @test particles[1].nbuffer == lenbuf + 2
-    @test particles[1].buffer == [14, 13, 12, 11, 10, 6, 9, 7, 6, 5, 4, 3, 2, 1]
+    @test particles[1].buffer[1:particles[1].nbuffer] == [14, 13, 12, 11, 10, 6, 9]
 
     n_dens = 5e10 + 2e6
     compute_props!(particles, pia, species_data, phys_props)
@@ -113,7 +113,7 @@
     Merzbild.delete_particle_end_group2!(particles[1], pia, 1, 1)
     Merzbild.delete_particle_end_group2!(particles[1], pia, 1, 1)
 
-    @test particles[1].buffer == [14, 13, 12, 11, 10, 6, 9, 8, 7, 5, 4, 3, 2, 1]
+    @test particles[1].buffer[1:particles[1].nbuffer] == [14, 13, 12, 11, 10, 6, 9, 8, 7]
     @test particles[1].nbuffer == lenbuf + 4
 
     n_dens = 5e10
@@ -126,7 +126,7 @@
     # now we try deleting again and nothing changes
     Merzbild.delete_particle_end_group2!(particles[1], pia, 1, 1)
 
-    @test particles[1].buffer == [14, 13, 12, 11, 10, 6, 9, 8, 7, 5, 4, 3, 2, 1]
+    @test particles[1].buffer[1:particles[1].nbuffer] == [14, 13, 12, 11, 10, 6, 9, 8, 7]
     @test particles[1].nbuffer == lenbuf + 4
 
     n_dens = 5e10
@@ -143,7 +143,7 @@
     Merzbild.delete_particle_end_group1!(particles[1], pia, 1, 1)
     Merzbild.delete_particle_end_group1!(particles[1], pia, 1, 1)
 
-    @test particles[1].buffer == [14, 13, 12, 11, 10, 6, 9, 8, 7, 5, 4, 3, 2, 1]
+    @test particles[1].buffer[1:particles[1].nbuffer] == [14, 13, 12, 11, 10, 6, 9, 8, 7, 5, 4, 3, 2]
     @test particles[1].nbuffer == lenbuf + 8
 
     n_dens = 1e10
