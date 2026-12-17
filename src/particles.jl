@@ -393,6 +393,27 @@ for particles of a specific species in a specific cell.
 end
 
 """
+    function particle_ranges(indexer)
+
+Returns a tuple of the two ranges of a `ParticleIndexer` struct.
+
+# Positional arguments
+* `indexer`: a `ParticleIndexer` struct
+   
+# Example Usage
+```
+for particle_range in particle_ranges(indexer), part_id in particle_range
+    ... # loops through every particle
+end
+```
+"""
+function particle_ranges(indexer::ParticleIndexer)
+    r1 = indexer.n_group1 > 0 ? (indexer.start1:indexer.end1) : (Int64(1):Int64(0))
+    r2 = indexer.n_group2 > 0 ? (indexer.start2:indexer.end2) : (Int64(1):Int64(0))
+    return (r1, r2)
+end
+
+"""
     update_particle_indexer_new_particle!(pia, cell, species)
 
 Update a `ParticleIndexerArray` instance when a particle of a given species in a given cell is created.

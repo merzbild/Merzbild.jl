@@ -230,27 +230,6 @@ for equal-weight particles this reduces to the plain (unweighted) normalization.
 end
 
 """
-    function particle_ranges(indexer)
-
-Returns a tuple of the two ranges of a `ParticleIndexer` struct.
-
-# Positional arguments
-* `indexer`: a `ParticleIndexer` struct
-   
-# Example Usage
-```
-for particle_range in particle_ranges(indexer), part_id in particle_range
-    ... # loops through every particle
-end
-```
-"""
-function particle_ranges(indexer::ParticleIndexer)
-    r1 = indexer.n_group1 > 0 ? (indexer.start1:indexer.end1) : (1:0)
-    r2 = indexer.n_group2 > 0 ? (indexer.start2:indexer.end2) : (1:0)
-    return (r1, r2)
-end
-
-"""
 Provides upper right indices for a 3x3 matrix
 """
 const PAIRS = ((1,1), (1,2), (1,3), (2,2), (2,3), (3,3))
