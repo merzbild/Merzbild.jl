@@ -313,8 +313,10 @@ function Base.resize!(pv::ParticleVector{D}, n::Integer) where D
 
     # [1,2,3,(4,5,6,7)] -> [4,5,6,7,(1,2,3)]
     # move older particles to tail of buffer so that they get used up first
-    # need slice with copy here to avoid copying overwritten data
-    @inbounds pv.buffer[n_diff + 1:n] .= pv.buffer[1:old_len]
+    # only the active part needs to move; go backwards since source and destination ranges overlap
+    @inbounds for i in pv.nbuffer:-1:1
+        pv.buffer[i + n_diff] = pv.buffer[i]
+    end
 
     # write new indices to buffer in reverse order (first particles in the array to be used up first)
     # @inbounds pv.buffer[1:n_diff] = n:-1:old_len+1
@@ -388,6 +390,27 @@ for particles of a specific species in a specific cell.
 """
 @inline function map_cont_index(pia, cell, species, i)
     @inbounds return map_cont_index(pia.indexer[cell, species], i)
+end
+
+"""
+    function particle_ranges(indexer)
+
+Returns a tuple of the two ranges of a `ParticleIndexer` struct.
+
+# Positional arguments
+* `indexer`: a `ParticleIndexer` struct
+   
+# Example Usage
+```
+for particle_range in particle_ranges(indexer), part_id in particle_range
+    ... # loops through every particle
+end
+```
+"""
+function particle_ranges(indexer::ParticleIndexer)
+    r1 = indexer.n_group1 > 0 ? (indexer.start1:indexer.end1) : (Int64(1):Int64(0))
+    r2 = indexer.n_group2 > 0 ? (indexer.start2:indexer.end2) : (Int64(1):Int64(0))
+    return (r1, r2)
 end
 
 """

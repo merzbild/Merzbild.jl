@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.8
+* Optimizing resizing of buffer
+* Fixes in SWPM particle creation
+* Cubic Fokker-Planck no longer allocates on LTS Julia versions, more stringent malloc test added
+
 ## v0.8.7
 * Cubic Fokker-Planck (implementation by Leif Nelissen)
 

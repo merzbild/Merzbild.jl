@@ -7,13 +7,13 @@
     species_data::Vector{Species} = load_species_data(particles_data_path, "Ar")
 
     interaction_data_path = joinpath(@__DIR__, "..", "data", "pseudo_maxwell.toml")
-    interaction_data = load_interaction_data(interaction_data_path, species_data)
+    interaction_data::Array{Interaction, 2} = load_interaction_data(interaction_data_path, species_data)
 
 
-    n_particles = 20
+    n_particles = 200
     Fnum = 5e11
 
-    particles = particles = [ParticleVector{1}(n_particles)]
+    particles = [ParticleVector{1}(n_particles)]
     pia = ParticleIndexerArray(1, 1)
 
     sample_particles_equal_weight!(rng, particles[1], pia, 1, 1, n_particles, species_data[1].mass, 300, Fnum, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0)
@@ -27,10 +27,9 @@
     # Prerun
     fp_cubic!(rng, collision_data_fp, interaction_data[1, 1], particles[1], pia, 1, 1, species_data, Δt, V)
 
-    # n_bytes = @allocated fp_cubic!(rng, collision_data_fp, interaction_data[1, 1], particles[1], pia, 1, 1, species_data, Δt, V)
-    n_allocs = @allocations fp_cubic!(rng, collision_data_fp, interaction_data[1, 1], particles[1], pia, 1, 1, species_data, Δt, V)
+    n_bytes = @allocated fp_cubic!(rng, collision_data_fp, interaction_data[1, 1], particles[1], pia, 1, 1, species_data, Δt, V)
 
-    @test n_allocs <= 75
+    @test n_bytes == 0
 end
 
 

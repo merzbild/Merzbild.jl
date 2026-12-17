@@ -230,27 +230,6 @@ for equal-weight particles this reduces to the plain (unweighted) normalization.
 end
 
 """
-    function particle_ranges(indexer)
-
-Returns a tuple of the two ranges of a `ParticleIndexer` struct.
-
-# Positional arguments
-* `indexer`: a `ParticleIndexer` struct
-   
-# Example Usage
-```
-for particle_range in particle_ranges(indexer), part_id in particle_range
-    ... # loops through every particle
-end
-```
-"""
-function particle_ranges(indexer::ParticleIndexer)
-    r1 = indexer.n_group1 > 0 ? (indexer.start1:indexer.end1) : (1:0)
-    r2 = indexer.n_group2 > 0 ? (indexer.start2:indexer.end2) : (1:0)
-    return (r1, r2)
-end
-
-"""
 Provides upper right indices for a 3x3 matrix
 """
 const PAIRS = ((1,1), (1,2), (1,3), (2,2), (2,3), (3,3))
@@ -407,7 +386,7 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
     Ã = 2.0 / 3.0 * es_old * (1 - exp(-2 * Δt / τ)) - (Δt / τ)^2 * N_2 / 3.0
     if(Ã < 0)
         println("Fokker Planck (cubic): Ã is $Ã < 0! Either (Δt / τ) is too big or the simulation is too noisy. ")
-        Ã = 0
+        Ã = 0.0
     end
     # BC_intermediate = (2.0 / 3.0 * es_old + N_2 * (Δt/τ)^2 / (3 * (exp(-2*Δt/τ) - 1)))
     # B = τ^2 * BC_intermediate *(2*Δt/τ - (1 - exp(-Δt/τ))*(3 - exp(-Δt/τ)))
@@ -430,7 +409,7 @@ function fp_cubic!(rng, collision_data_fp, interaction, particles::ParticleVecto
         c::SVector{3, Float64} = particles[part_id].v
         c2 = dot(c, c)
         
-        xi_u::SVector{3, Float64} = SVector{3, Float64}([collision_data_fp.xvel_rand[i], collision_data_fp.yvel_rand[i], collision_data_fp.zvel_rand[i]])
+        xi_u::SVector{3, Float64} = SVector{3, Float64}(collision_data_fp.xvel_rand[i], collision_data_fp.yvel_rand[i], collision_data_fp.zvel_rand[i])
         
         N_i::SVector{3, Float64} = SVector{3, Float64}(τ*( fp_c[:, 1] * c[1]
         + fp_c[:, 2] * c[2] + fp_c[:, 3] * c[3] + fp_gamma[:] * (c2 - u_2)
